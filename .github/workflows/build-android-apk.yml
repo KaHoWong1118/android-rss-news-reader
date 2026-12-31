@@ -1,0 +1,111 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - 'README.md'
+  workflow_dispatch:
+    inputs:
+      build_aab:
+        description: 'Also build Android App Bundle (.aab) for Google Play Store'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    name: Test & Build Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Generate native Android project
+        run: npx expo prebuild --platform android --no-install --clean
+
+      - name: Build installable Android APK (release, debug-signed for testing)
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Stage APK artifact
+        run: |
+          mkdir -p dist
+          cp android/app/build/outputs/apk/release/app-release.apk dist/brief-rss-reader-android.apk
+          ls -lh dist/brief-rss-reader-android.apk
+
+      - name: Build Play Store AAB (optional)
+        if: ${{ inputs.build_aab == true }}
+        working-directory: android
+        run: |
+          ./gradlew bundleRelease --no-daemon
+          cp app/build/outputs/bundle/release/app-release.aab ../dist/brief-rss-reader-playstore.aab
+          ls -lh ../dist/brief-rss-reader-playstore.aab
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: brief-rss-reader-apk
+          path: dist/brief-rss-reader-android.apk
+          if-no-files-found: error
+
+      - name: Upload AAB artifact (optional)
+        if: ${{ inputs.build_aab == true }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: brief-rss-reader-aab
+          path: dist/brief-rss-reader-playstore.aab
+          if-no-files-found: error
+
+      - name: Publish downloadable APK to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="latest-apk"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/brief-rss-reader-android.apk --clobber
+            gh release edit "$TAG" \
+              --title "Brief RSS Reader — Latest Android APK" \
+              --notes "Built automatically from commit \`${{ github.sha }}\` on \`main\`.
+
+Download **brief-rss-reader-android.apk** below and install it on your Android device (allow *Install unknown apps* when prompted).
+
+> **Note for Google Play Store:** This APK is signed with the standard debug keystore for direct phone testing. When you're ready to publish to the Play Store, we can configure a private release upload keystore and build a signed \`.aab\` bundle."
+          else
+            gh release create "$TAG" dist/brief-rss-reader-android.apk \
+              --title "Brief RSS Reader — Latest Android APK" \
+              --notes "Built automatically from commit \`${{ github.sha }}\` on \`main\`.
+
+Download **brief-rss-reader-android.apk** below and install it on your Android device (allow *Install unknown apps* when prompted).
+
+> **Note for Google Play Store:** This APK is signed with the standard debug keystore for direct phone testing. When you're ready to publish to the Play Store, we can configure a private release upload keystore and build a signed \`.aab\` bundle."
+          fi
