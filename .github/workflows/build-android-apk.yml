@@ -91,21 +91,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="latest-apk"
+          TITLE="Brief RSS Reader — Latest Android APK"
+          NOTES="Built automatically from commit ${{ github.sha }} on main. Download brief-rss-reader-android.apk below and install it on your Android device (allow 'Install unknown apps' when prompted). Note: signed with the debug keystore for testing; for Google Play Store later, configure a private upload keystore and build a signed .aab bundle."
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/brief-rss-reader-android.apk --clobber
-            gh release edit "$TAG" \
-              --title "Brief RSS Reader — Latest Android APK" \
-              --notes "Built automatically from commit \`${{ github.sha }}\` on \`main\`.
-
-Download **brief-rss-reader-android.apk** below and install it on your Android device (allow *Install unknown apps* when prompted).
-
-> **Note for Google Play Store:** This APK is signed with the standard debug keystore for direct phone testing. When you're ready to publish to the Play Store, we can configure a private release upload keystore and build a signed \`.aab\` bundle."
+            gh release edit "$TAG" --title "$TITLE" --notes "$NOTES"
           else
-            gh release create "$TAG" dist/brief-rss-reader-android.apk \
-              --title "Brief RSS Reader — Latest Android APK" \
-              --notes "Built automatically from commit \`${{ github.sha }}\` on \`main\`.
-
-Download **brief-rss-reader-android.apk** below and install it on your Android device (allow *Install unknown apps* when prompted).
-
-> **Note for Google Play Store:** This APK is signed with the standard debug keystore for direct phone testing. When you're ready to publish to the Play Store, we can configure a private release upload keystore and build a signed \`.aab\` bundle."
+            gh release create "$TAG" dist/brief-rss-reader-android.apk --title "$TITLE" --notes "$NOTES"
           fi
